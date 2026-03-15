@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "type": "string"
+    },
+    "primaryFile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "created",
+        "updated",
+        "read",
+        "explained",
+        "none"
+      ]
+    }
+  },
+  "required": [
+    "message",
+    "primaryFile",
+    "action"
+  ]
+}
