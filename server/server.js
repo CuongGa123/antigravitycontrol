@@ -30,7 +30,7 @@ if (BASE_PATH) {
 }
 
 // Workspace root = parent project directory
-const WORKSPACE = path.resolve(__dirname, '..');
+const WORKSPACE = process.env.WORKSPACE || path.resolve(__dirname, '..');
 const fileService = new FileService(WORKSPACE);
 const terminalService = new TerminalService();
 const aiService = new AIService(fileService, terminalService);
