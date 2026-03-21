@@ -400,11 +400,13 @@ class FileService {
     let dirCount = 0;
 
     const count = (dir, depth = 0) => {
-      if (depth > 5) return;
+      if (depth > 3 || fileCount > 5000) return;
       try {
         const entries = fs.readdirSync(dir, { withFileTypes: true });
         for (const entry of entries) {
           if (IGNORED_DIRS.has(entry.name)) continue;
+          if (entry.name.startsWith('.')) continue;
+          if (fileCount > 5000) break;
           if (entry.isDirectory()) {
             dirCount++;
             count(path.join(dir, entry.name), depth + 1);
