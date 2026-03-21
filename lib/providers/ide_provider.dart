@@ -5,15 +5,23 @@ import '../models/ai_chat_engine.dart';
 import '../models/chat_message.dart';
 import '../models/file_node.dart';
 import '../models/terminal_output.dart';
+import '../services/http_api_service.dart';
 import '../services/websocket_service.dart';
 
 class IdeProvider extends ChangeNotifier {
   final WebSocketService _ws = WebSocketService();
+  late final HttpApiService _http;
+
+  // Connection mode
+  bool _useRest = true; // default: REST API (remote Vietnix server)
+  static const String _defaultRestUrl =
+      'https://tolacompany.name.vn/agentai';
 
   // Connection
   bool _isConnected = false;
-  String _serverIp = '192.168.1.4';
-  int _serverPort = 3000;
+  String _serverIp = 'tolacompany.name.vn';
+  int _serverPort = 443;
+  String _restBaseUrl = _defaultRestUrl;
   Map<String, dynamic>? _workspaceInfo;
 
   // Files
@@ -47,8 +55,10 @@ class IdeProvider extends ChangeNotifier {
 
   // Getters
   bool get isConnected => _isConnected;
+  bool get useRest => _useRest;
   String get serverIp => _serverIp;
   int get serverPort => _serverPort;
+  String get restBaseUrl => _restBaseUrl;
   Map<String, dynamic>? get workspaceInfo => _workspaceInfo;
   String? get browserUrl => _browserUrl;
   List<FileNode> get files => _files;
@@ -81,9 +91,10 @@ class IdeProvider extends ChangeNotifier {
   StreamSubscription? _connSub;
 
   IdeProvider() {
+    _http = HttpApiService(_restBaseUrl);
     _msgSub = _ws.messages.listen(_handleMessage);
     _connSub = _ws.connectionStatus.listen(_handleConnection);
-    // Auto-connect with default config
+    // Auto-connect with REST API
     connect();
   }
 
@@ -95,7 +106,25 @@ class IdeProvider extends ChangeNotifier {
   void setServerConfig(String ip, int port) {
     _serverIp = ip;
     _serverPort = port;
+    // Auto-detect REST mode: if IP is a domain with port 443, use REST
+    if (ip.contains('.') && !_isLocalIp(ip)) {
+      _useRest = true;
+      // Build REST URL
+      final scheme = port == 443 ? 'https' : 'http';
+      _restBaseUrl = '$scheme://$ip/agentai';
+      _http.setBaseUrl(_restBaseUrl);
+    } else {
+      _useRest = false;
+    }
     notifyListeners();
+  }
+
+  bool _isLocalIp(String ip) {
+    return ip.startsWith('192.168.') ||
+        ip.startsWith('10.') ||
+        ip.startsWith('172.') ||
+        ip == 'localhost' ||
+        ip == '127.0.0.1';
   }
 
   void openBrowser(String url) {
@@ -120,28 +149,88 @@ class IdeProvider extends ChangeNotifier {
   }
 
   Future<void> connect() async {
-    _addSystemMessage('🔄 Đang kết nối...');
-    await _ws.connect('ws://$_serverIp:$_serverPort');
+    if (_useRest) {
+      await _connectRest();
+    } else {
+      _addSystemMessage('🔄 Đang kết nối WebSocket...');
+      await _ws.connect('ws://$_serverIp:$_serverPort');
+    }
+  }
+
+  /// Connect via REST API — fetch /health to verify
+  Future<void> _connectRest() async {
+    _addSystemMessage('🔄 Đang kết nối server...');
+    try {
+      final data = await _http.health();
+      _isConnected = true;
+      _workspaceInfo = data['workspace'] as Map<String, dynamic>?;
+      final engines = (data['chatEngines'] as List? ?? [])
+          .map((e) => AiChatEngine.fromJson(e as Map<String, dynamic>))
+          .toList();
+      _setChatEngines(engines);
+      _addSystemMessage('✅ Đã kết nối server thành công! (REST API)');
+      // Auto-load files
+      _listFilesRest('.');
+    } catch (e) {
+      _isConnected = false;
+      _addSystemMessage('❌ Không thể kết nối server: ${e.toString()}');
+    }
+    notifyListeners();
   }
 
   // === File Operations ===
   void listFiles([String? path]) {
     final p = path ?? _currentPath;
-    _ws.sendMessage(
-      jsonEncode({
-        'action': 'list_files',
-        'data': {'path': p},
-      }),
-    );
+    if (_useRest) {
+      _listFilesRest(p);
+    } else {
+      _ws.sendMessage(
+        jsonEncode({
+          'action': 'list_files',
+          'data': {'path': p},
+        }),
+      );
+    }
+  }
+
+  Future<void> _listFilesRest(String path) async {
+    try {
+      final data = await _http.listFiles(path);
+      final items = (data['items'] as List? ?? [])
+          .map((e) => FileNode.fromJson(e as Map<String, dynamic>))
+          .toList();
+      _files = items;
+      _currentPath = data['path'] as String? ?? path;
+      notifyListeners();
+    } catch (e) {
+      _addSystemMessage('❌ Lỗi tải files: ${e.toString()}');
+    }
   }
 
   void openFile(String path) {
-    _ws.sendMessage(
-      jsonEncode({
-        'action': 'read_file',
-        'data': {'path': path},
-      }),
-    );
+    if (_useRest) {
+      _openFileRest(path);
+    } else {
+      _ws.sendMessage(
+        jsonEncode({
+          'action': 'read_file',
+          'data': {'path': path},
+        }),
+      );
+    }
+  }
+
+  Future<void> _openFileRest(String path) async {
+    try {
+      final data = await _http.readFile(path);
+      _currentFilePath = data['path'] as String?;
+      _currentFileContent = data['content'] as String?;
+      _currentFileLanguage = data['language'] as String?;
+      _currentTab = 2; // Switch to code tab
+      notifyListeners();
+    } catch (e) {
+      _addSystemMessage('❌ Lỗi đọc file: ${e.toString()}');
+    }
   }
 
   void navigateTo(String path) {
@@ -180,12 +269,65 @@ class IdeProvider extends ChangeNotifier {
     _typingModelLabel = engine.modelLabel;
     notifyListeners();
 
-    _ws.sendMessage(
-      jsonEncode({
-        'action': 'chat',
-        'data': {'message': text.trim(), 'engine': _selectedChatEngineId},
-      }),
-    );
+    if (_useRest) {
+      _sendChatRest(text.trim());
+    } else {
+      _ws.sendMessage(
+        jsonEncode({
+          'action': 'chat',
+          'data': {'message': text.trim(), 'engine': _selectedChatEngineId},
+        }),
+      );
+    }
+  }
+
+  Future<void> _sendChatRest(String message) async {
+    try {
+      final data = await _http.sendChat(message, _selectedChatEngineId);
+      _isTyping = false;
+      final isSuccess = data['success'] == true;
+
+      String msgType;
+      if (isSuccess) {
+        msgType = 'success';
+      } else {
+        msgType = 'agent_error';
+      }
+
+      final msg = ChatMessage.fromAgent({
+        'message': data['message'] ?? '',
+        'messageType': msgType,
+        'agentLabel': data['agentName'] ?? 'AG-AI',
+        'modelLabel': data['model'] ?? '',
+        'engineId': data['engine'] ?? _selectedChatEngineId,
+      });
+      _messages.add(msg);
+      _resetTypingState();
+
+      // If code was generated
+      if (data['filePath'] != null) {
+        _currentFilePath = data['filePath'] as String?;
+        if (data['code'] != null) {
+          _currentFileContent = data['code'] as String?;
+          _currentFileLanguage = data['language'] as String? ?? 'dart';
+        }
+        // Refresh file list
+        _listFilesRest(_currentPath);
+      }
+      notifyListeners();
+    } catch (e) {
+      _isTyping = false;
+      _resetTypingState();
+      final errMsg = ChatMessage.fromAgent({
+        'message': '❌ Lỗi kết nối: ${e.toString()}',
+        'messageType': 'agent_error',
+        'agentLabel': 'AG-AI',
+        'modelLabel': '',
+        'engineId': _selectedChatEngineId,
+      });
+      _messages.add(errMsg);
+      notifyListeners();
+    }
   }
 
   // === Terminal ===
@@ -195,12 +337,37 @@ class IdeProvider extends ChangeNotifier {
     _isRunning = true;
     notifyListeners();
 
-    _ws.sendMessage(
-      jsonEncode({
-        'action': 'terminal',
-        'data': {'command': command.trim()},
-      }),
-    );
+    if (_useRest) {
+      _runCommandRest(command.trim());
+    } else {
+      _ws.sendMessage(
+        jsonEncode({
+          'action': 'terminal',
+          'data': {'command': command.trim()},
+        }),
+      );
+    }
+  }
+
+  Future<void> _runCommandRest(String command) async {
+    try {
+      final data = await _http.runTerminal(command);
+      _isRunning = false;
+      final output = data['output'] as String? ?? '';
+      if (output.isNotEmpty) {
+        _addTerminalOutput(output, 'stdout');
+      }
+      final success = data['success'] == true;
+      _addTerminalOutput(
+        success ? '✅ Done' : '❌ Failed: ${data['error'] ?? ""}',
+        'system',
+      );
+      notifyListeners();
+    } catch (e) {
+      _isRunning = false;
+      _addTerminalOutput('❌ Lỗi: ${e.toString()}', 'stderr');
+      notifyListeners();
+    }
   }
 
   /// Alias for [runCommand] — used by Build & Run button.
@@ -213,15 +380,36 @@ class IdeProvider extends ChangeNotifier {
 
   // === Search ===
   void searchFiles(String query) {
-    _ws.sendMessage(
-      jsonEncode({
-        'action': 'search',
-        'data': {'query': query, 'path': _currentPath},
-      }),
-    );
+    if (_useRest) {
+      _searchFilesRest(query);
+    } else {
+      _ws.sendMessage(
+        jsonEncode({
+          'action': 'search',
+          'data': {'query': query, 'path': _currentPath},
+        }),
+      );
+    }
   }
 
-  // === Message Handlers ===
+  Future<void> _searchFilesRest(String query) async {
+    try {
+      final data = await _http.searchFiles(query, _currentPath);
+      final results = data['results'] as List? ?? [];
+      if (results.isEmpty) {
+        _addSystemMessage('🔍 Không tìm thấy "$query"');
+      } else {
+        final list = results
+            .map((r) => '${r['isDirectory'] ? '📁' : '📄'} ${r['path']}')
+            .join('\n');
+        _addSystemMessage('🔍 ${results.length} kết quả:\n$list');
+      }
+    } catch (e) {
+      _addSystemMessage('❌ Lỗi tìm kiếm: ${e.toString()}');
+    }
+  }
+
+  // === Message Handlers (WebSocket only) ===
   void _handleMessage(Map<String, dynamic> data) {
     final type = data['type'] as String? ?? '';
 
@@ -252,7 +440,7 @@ class IdeProvider extends ChangeNotifier {
         _currentFilePath = data['path'];
         _currentFileContent = data['content'];
         _currentFileLanguage = data['language'];
-        _currentTab = 2; // Switch to code tab
+        _currentTab = 2;
         notifyListeners();
         break;
 
@@ -261,7 +449,6 @@ class IdeProvider extends ChangeNotifier {
         break;
 
       case 'file_changed':
-        // Refresh file list
         listFiles(_currentPath);
         break;
 
@@ -283,7 +470,6 @@ class IdeProvider extends ChangeNotifier {
         final isSuccess = data['success'] == true;
         final serverType = data['type'] as String? ?? '';
 
-        // Determine messageType: help guide vs agent error vs success
         String msgType;
         if (isSuccess) {
           msgType = 'success';
@@ -303,7 +489,6 @@ class IdeProvider extends ChangeNotifier {
         _messages.add(msg);
         _resetTypingState();
 
-        // If code was generated, show it
         if (data['code'] != null && data['filePath'] != null) {
           _currentFilePath = data['filePath'];
           _currentFileContent = data['code'];
@@ -365,15 +550,17 @@ class IdeProvider extends ChangeNotifier {
   }
 
   void _handleConnection(bool connected) {
-    _isConnected = connected;
-    if (connected) {
-      _addSystemMessage('✅ Đã kết nối thành công!');
-    } else {
-      _isTyping = false;
-      _resetTypingState();
-      _addSystemMessage('⚠️ Mất kết nối... đang thử kết nối lại.');
+    if (!_useRest) {
+      _isConnected = connected;
+      if (connected) {
+        _addSystemMessage('✅ Đã kết nối thành công! (WebSocket)');
+      } else {
+        _isTyping = false;
+        _resetTypingState();
+        _addSystemMessage('⚠️ Mất kết nối... đang thử kết nối lại.');
+      }
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   void _setChatEngines(List<AiChatEngine> engines, {String? defaultEngineId}) {
@@ -398,7 +585,6 @@ class IdeProvider extends ChangeNotifier {
   }
 
   void retryLastMessage() {
-    // Find the last user message and resend it
     for (int i = _messages.length - 1; i >= 0; i--) {
       if (_messages[i].isUser) {
         sendChatMessage(_messages[i].message);
