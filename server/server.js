@@ -276,6 +276,101 @@ app.post('/ai/generate', async (req, res) => {
   }
 });
 
+// ============= Build API =============
+let buildProcess = null;
+let buildStatus = { state: 'idle', logs: [], startTime: null, endTime: null, apkPath: null };
+
+app.post('/build/apk', (req, res) => {
+  if (buildProcess) {
+    return res.status(409).json({ error: 'Build already in progress', status: buildStatus });
+  }
+
+  const mode = req.body.mode || 'release';
+  buildStatus = { state: 'building', logs: [], startTime: new Date().toISOString(), endTime: null, apkPath: null };
+
+  // Broadcast build started
+  broadcast({ type: 'build_started', mode });
+
+  const flutterBin = process.platform === 'win32' ? 'C:\\flutter\\bin\\flutter.bat' : 'flutter';
+  const args = ['build', 'apk', `--${mode}`];
+
+  const { spawn } = require('child_process');
+  buildProcess = spawn(flutterBin, args, { cwd: WORKSPACE, shell: true });
+
+  buildProcess.stdout.on('data', (data) => {
+    const line = data.toString().trim();
+    if (line) {
+      buildStatus.logs.push(line);
+      broadcast({ type: 'build_output', data: line });
+    }
+  });
+
+  buildProcess.stderr.on('data', (data) => {
+    const line = data.toString().trim();
+    if (line) {
+      buildStatus.logs.push('[ERR] ' + line);
+      broadcast({ type: 'build_output', data: line, isError: true });
+    }
+  });
+
+  buildProcess.on('close', (code) => {
+    buildProcess = null;
+    buildStatus.endTime = new Date().toISOString();
+    if (code === 0) {
+      const apkDir = path.join(WORKSPACE, 'build', 'app', 'outputs', 'flutter-apk');
+      const apkFile = path.join(apkDir, `app-${mode}.apk`);
+      const fs = require('fs');
+      if (fs.existsSync(apkFile)) {
+        buildStatus.state = 'success';
+        buildStatus.apkPath = apkFile;
+        const stats = fs.statSync(apkFile);
+        broadcast({ type: 'build_done', success: true, size: stats.size, downloadUrl: '/build/download' });
+      } else {
+        buildStatus.state = 'error';
+        buildStatus.logs.push('APK file not found at expected path');
+        broadcast({ type: 'build_done', success: false, error: 'APK not found' });
+      }
+    } else {
+      buildStatus.state = 'error';
+      broadcast({ type: 'build_done', success: false, error: `Build failed (exit code: ${code})` });
+    }
+  });
+
+  buildProcess.on('error', (err) => {
+    buildProcess = null;
+    buildStatus.state = 'error';
+    buildStatus.endTime = new Date().toISOString();
+    buildStatus.logs.push('Error: ' + err.message);
+    broadcast({ type: 'build_done', success: false, error: err.message });
+  });
+
+  res.json({ message: 'Build started', mode, status: buildStatus });
+});
+
+app.get('/build/status', (req, res) => {
+  res.json(buildStatus);
+});
+
+app.get('/build/download', (req, res) => {
+  const fs = require('fs');
+  if (!buildStatus.apkPath || !fs.existsSync(buildStatus.apkPath)) {
+    return res.status(404).json({ error: 'No APK available. Build first with POST /build/apk' });
+  }
+  res.download(buildStatus.apkPath, 'antigravity.apk');
+});
+
+app.post('/build/cancel', (req, res) => {
+  if (!buildProcess) {
+    return res.json({ message: 'No build in progress' });
+  }
+  buildProcess.kill();
+  buildProcess = null;
+  buildStatus.state = 'cancelled';
+  buildStatus.endTime = new Date().toISOString();
+  broadcast({ type: 'build_done', success: false, error: 'Build cancelled' });
+  res.json({ message: 'Build cancelled' });
+});
+
 // ============= Start =============
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {

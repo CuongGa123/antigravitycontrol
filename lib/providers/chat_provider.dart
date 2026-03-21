@@ -10,7 +10,7 @@ class ChatProvider extends ChangeNotifier {
   AgentStatus _status = AgentStatus();
   bool _isConnected = false;
   bool _isTyping = false;
-  String _serverIp = '192.168.1.100';
+  String _serverIp = '18.143.182.63';
   int _serverPort = 3000;
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);

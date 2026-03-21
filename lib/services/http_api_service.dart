@@ -84,4 +84,42 @@ class HttpApiService {
         .timeout(const Duration(seconds: 60));
     return jsonDecode(resp.body) as Map<String, dynamic>;
   }
+
+  /// Start APK build
+  Future<Map<String, dynamic>> buildApk({String mode = 'release'}) async {
+    final resp = await http
+        .post(
+          Uri.parse('$_baseUrl/build/apk'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'mode': mode}),
+        )
+        .timeout(const Duration(seconds: 30));
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  /// Get build status
+  Future<Map<String, dynamic>> getBuildStatus() async {
+    final resp = await http.get(
+      Uri.parse('$_baseUrl/build/status'),
+      headers: {'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 10));
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  /// Cancel build
+  Future<Map<String, dynamic>> cancelBuild() async {
+    final resp = await http
+        .post(
+          Uri.parse('$_baseUrl/build/cancel'),
+          headers: {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  /// Get APK download URL
+  String getBuildDownloadUrl() => '$_baseUrl/build/download';
 }

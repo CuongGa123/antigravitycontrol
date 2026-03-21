@@ -13,14 +13,14 @@ class IdeProvider extends ChangeNotifier {
   late final HttpApiService _http;
 
   // Connection mode
-  bool _useRest = true; // default: REST API (remote Vietnix server)
+  bool _useRest = true; // default: REST API (remote server)
   static const String _defaultRestUrl =
-      'https://tolacompany.name.vn/agentai';
+      'http://18.143.182.63:3000';
 
   // Connection
   bool _isConnected = false;
-  String _serverIp = 'tolacompany.name.vn';
-  int _serverPort = 443;
+  String _serverIp = '18.143.182.63';
+  int _serverPort = 3000;
   String _restBaseUrl = _defaultRestUrl;
   Map<String, dynamic>? _workspaceInfo;
 
@@ -50,6 +50,11 @@ class IdeProvider extends ChangeNotifier {
   // Browser
   String? _browserUrl;
 
+  // Build
+  String _buildState = 'idle'; // idle, building, success, error, cancelled
+  final List<String> _buildLogs = [];
+  String? _apkDownloadUrl;
+
   // Tab
   int _currentTab = 0;
 
@@ -61,6 +66,9 @@ class IdeProvider extends ChangeNotifier {
   String get restBaseUrl => _restBaseUrl;
   Map<String, dynamic>? get workspaceInfo => _workspaceInfo;
   String? get browserUrl => _browserUrl;
+  String get buildState => _buildState;
+  List<String> get buildLogs => List.unmodifiable(_buildLogs);
+  String? get apkDownloadUrl => _apkDownloadUrl;
   List<FileNode> get files => _files;
   String get currentPath => _currentPath;
   List<String> get pathHistory => _pathHistory;
@@ -106,12 +114,13 @@ class IdeProvider extends ChangeNotifier {
   void setServerConfig(String ip, int port) {
     _serverIp = ip;
     _serverPort = port;
-    // Auto-detect REST mode: if IP is a domain with port 443, use REST
+    // Auto-detect REST mode: if IP is remote, use REST
     if (ip.contains('.') && !_isLocalIp(ip)) {
       _useRest = true;
       // Build REST URL
       final scheme = port == 443 ? 'https' : 'http';
-      _restBaseUrl = '$scheme://$ip/agentai';
+      final basePath = port == 443 ? '/agentai' : '';
+      _restBaseUrl = '$scheme://$ip:$port$basePath';
       _http.setBaseUrl(_restBaseUrl);
     } else {
       _useRest = false;
@@ -609,10 +618,76 @@ class IdeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // === Build ===
+  Timer? _buildPollTimer;
+
+  Future<void> startBuild({String mode = 'release'}) async {
+    if (!_useRest) return;
+    _buildState = 'building';
+    _buildLogs.clear();
+    _apkDownloadUrl = null;
+    _addSystemMessage('🔨 Building APK ($mode)...');
+    notifyListeners();
+
+    try {
+      await _http.buildApk(mode: mode);
+      // Start polling for status
+      _buildPollTimer?.cancel();
+      _buildPollTimer = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => pollBuildStatus(),
+      );
+    } catch (e) {
+      _buildState = 'error';
+      _addSystemMessage('❌ Build failed: ${e.toString()}');
+      notifyListeners();
+    }
+  }
+
+  Future<void> pollBuildStatus() async {
+    try {
+      final data = await _http.getBuildStatus();
+      final state = data['state'] as String? ?? 'idle';
+      final logs = (data['logs'] as List? ?? []).cast<String>();
+
+      _buildLogs.clear();
+      _buildLogs.addAll(logs);
+
+      if (state == 'success') {
+        _buildState = 'success';
+        _apkDownloadUrl = _http.getBuildDownloadUrl();
+        _buildPollTimer?.cancel();
+        _addSystemMessage('✅ Build thành công! Tải APK: $_apkDownloadUrl');
+      } else if (state == 'error' || state == 'cancelled') {
+        _buildState = state;
+        _buildPollTimer?.cancel();
+        _addSystemMessage('❌ Build $state');
+      } else {
+        _buildState = state;
+      }
+      notifyListeners();
+    } catch (e) {
+      // Network error, keep polling
+    }
+  }
+
+  Future<void> cancelBuild() async {
+    try {
+      await _http.cancelBuild();
+      _buildPollTimer?.cancel();
+      _buildState = 'cancelled';
+      _addSystemMessage('⚠️ Build đã bị hủy');
+      notifyListeners();
+    } catch (e) {
+      _addSystemMessage('❌ Lỗi hủy build: ${e.toString()}');
+    }
+  }
+
   @override
   void dispose() {
     _msgSub?.cancel();
     _connSub?.cancel();
+    _buildPollTimer?.cancel();
     _ws.dispose();
     super.dispose();
   }
