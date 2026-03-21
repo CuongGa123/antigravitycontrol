@@ -20,7 +20,7 @@ class AiChatEngine {
   factory AiChatEngine.fromJson(Map<String, dynamic> json) {
     return AiChatEngine(
       id: json['id'] as String? ?? 'unknown',
-      name: json['name'] as String? ?? 'Unknown IDE',
+      name: json['name'] as String? ?? 'AG-AI',
       modelLabel: json['model'] as String? ?? 'Unknown model',
       description: json['description'] as String? ?? '',
       isAvailable: json['available'] as bool? ?? false,
@@ -32,18 +32,18 @@ class AiChatEngine {
   static const defaults = [
     AiChatEngine(
       id: 'codex',
-      name: 'Codex IDE',
-      modelLabel: 'Codex 5.4',
-      description: 'Repo-aware coding agent via Codex CLI.',
+      name: 'AG-AI',
+      modelLabel: 'Agent AI',
+      description: 'AI Agent Controller — đọc/sửa file, chạy terminal.',
       isAvailable: false,
       isDefault: true,
       unavailableReason: 'Đang chờ server trả về trạng thái engine.',
     ),
     AiChatEngine(
       id: 'antigravity',
-      name: 'AntiGravity IDE',
-      modelLabel: 'Opus 4.6',
-      description: 'External Opus-backed coding adapter.',
+      name: 'AG-AI',
+      modelLabel: 'Agent AI',
+      description: 'AI Agent Controller — đọc/sửa file, chạy terminal.',
       isAvailable: false,
       isDefault: false,
       unavailableReason: 'Đang chờ server trả về trạng thái engine.',

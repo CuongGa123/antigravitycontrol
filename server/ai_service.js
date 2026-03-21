@@ -3,12 +3,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const GeminiAgent = require('./gemini_agent');
+const OpenAIAgent = require('./openai_agent');
 
 const CODEX_RESPONSE_SCHEMA_PATH = path.join(
   __dirname,
   'codex_response_schema.json',
 );
-const CODEX_EXEC_TIMEOUT_MS = 120000;
+const CODEX_EXEC_TIMEOUT_MS = 15000;
 
 // Code templates for common patterns
 const TEMPLATES = {
@@ -224,9 +226,12 @@ module.exports = ${className};
 };
 
 class AIService {
-  constructor(fileService) {
+  constructor(fileService, terminalService) {
     this.fileService = fileService;
+    this.terminalService = terminalService;
     this.workspaceRoot = fileService.workspaceRoot;
+    this._geminiAgent = null;
+    this._openaiAgent = null;
   }
 
   getChatEngines() {
@@ -262,13 +267,21 @@ class AIService {
 
   _getCodexEngine() {
     const hasCli = commandExists('codex');
+    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+    let model = 'Built-in Templates';
+    let description = 'Built-in code generator — tạo model, widget, provider, service, đọc/ghi file, tìm kiếm.';
+    if (hasCli) {
+      model = process.env.CODEX_IDE_MODEL_LABEL || 'Codex 5.4';
+      description = 'Repo-aware coding agent running through the local Codex CLI.';
+    } else if (hasGemini) {
+      model = this._getGeminiModelLabel();
+      description = 'AI Coding Agent — hiểu ngữ cảnh, đọc/sửa file, chạy terminal, trả lời tự nhiên.';
+    }
     return {
       id: 'codex',
       name: 'Codex IDE',
-      model: process.env.CODEX_IDE_MODEL_LABEL || (hasCli ? 'Codex 5.4' : 'Built-in Templates'),
-      description: hasCli
-          ? 'Repo-aware coding agent running through the local Codex CLI.'
-          : 'Built-in code generator — tạo model, widget, provider, service, đọc/ghi file, tìm kiếm.',
+      model,
+      description,
       isDefault: true,
       available: true,
       unavailableReason: null,
@@ -277,13 +290,21 @@ class AIService {
 
   _getAntiGravityEngine() {
     const hasAdapter = Boolean(process.env.ANTIGRAVITY_IDE_COMMAND);
+    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+    let model = 'Built-in Templates';
+    let description = 'Built-in code generator — tạo model, widget, provider, service, đọc/ghi file, tìm kiếm.';
+    if (hasAdapter) {
+      model = process.env.ANTIGRAVITY_IDE_MODEL_LABEL || 'Opus 4.6';
+      description = 'External adapter slot for an Opus-backed coding engine.';
+    } else if (hasGemini) {
+      model = this._getGeminiModelLabel();
+      description = 'AI Coding Agent — hiểu ngữ cảnh, đọc/sửa file, chạy terminal, trả lời tự nhiên.';
+    }
     return {
       id: 'antigravity',
       name: 'AntiGravity IDE',
-      model: process.env.ANTIGRAVITY_IDE_MODEL_LABEL || (hasAdapter ? 'Opus 4.6' : 'Built-in Templates'),
-      description: hasAdapter
-          ? 'External adapter slot for an Opus-backed coding engine.'
-          : 'Built-in code generator — tạo model, widget, provider, service, đọc/ghi file, tìm kiếm.',
+      model,
+      description,
       isDefault: false,
       available: true,
       unavailableReason: null,
@@ -294,7 +315,13 @@ class AIService {
     const engine = this._getCodexEngine();
     const hasCli = commandExists('codex');
 
-    // If codex CLI is available, use it
+    // If Gemini is available, prefer it over a potentially broken Codex CLI
+    const geminiAgent = this._getOrCreateGeminiAgent();
+    if (geminiAgent) {
+      return this._processWithGemini(geminiAgent, engine, instruction, options);
+    }
+
+    // If codex CLI is available (and no Gemini), use it
     if (hasCli) {
       options.onProgress?.({
         status: 'Đang chuẩn bị workspace cho Codex IDE...',
@@ -353,6 +380,12 @@ class AIService {
         });
         return this._buildEngineResponse(engine, payload);
       } catch (error) {
+        // Codex CLI failed — try Gemini agent as fallback
+        const geminiAgent = this._getOrCreateGeminiAgent();
+        if (geminiAgent) {
+          console.log(`⚠️ Codex CLI failed (${error.message}), falling back to Gemini agent`);
+          return this._processWithGemini(geminiAgent, engine, instruction, options);
+        }
         return {
           success: false,
           message:
@@ -429,6 +462,12 @@ class AIService {
     const engine = this._getAntiGravityEngine();
     const command = process.env.ANTIGRAVITY_IDE_COMMAND;
 
+    // If Gemini is available, prefer it
+    const geminiAgent = this._getOrCreateGeminiAgent();
+    if (geminiAgent) {
+      return this._processWithGemini(geminiAgent, engine, instruction, options);
+    }
+
     // If external adapter is configured, use it
     if (command) {
       try {
@@ -456,6 +495,12 @@ class AIService {
         });
         return this._buildEngineResponse(engine, payload);
       } catch (error) {
+        // External adapter failed — try Gemini agent as fallback
+        const geminiAgent = this._getOrCreateGeminiAgent();
+        if (geminiAgent) {
+          console.log(`⚠️ AntiGravity adapter failed (${error.message}), falling back to Gemini agent`);
+          return this._processWithGemini(geminiAgent, engine, instruction, options);
+        }
         return {
           success: false,
           message:
@@ -942,6 +987,71 @@ class AIService {
     } catch (error) {
       return { success: false, message: `❌ Lỗi: ${error.message}`, type: 'error' };
     }
+  }
+  // ── Gemini agent helpers ─────────────────────────────────
+
+  _getOrCreateGeminiAgent() {
+    // Priority: DashScope/OpenAI-compatible > Gemini
+    const dashscopeKey = process.env.DASHSCOPE_API_KEY;
+    if (dashscopeKey) {
+      if (!this._openaiAgent) {
+        const info = this.fileService.getWorkspaceInfo();
+        this._openaiAgent = new OpenAIAgent({
+          apiKey: dashscopeKey,
+          baseURL: process.env.OPENAI_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+          model: process.env.AI_MODEL || 'qwen3.5-plus',
+          fileService: this.fileService,
+          terminalService: this.terminalService,
+          workspaceRoot: this.workspaceRoot,
+          projectType: info.projectType,
+        });
+        console.log(`🤖 OpenAI Agent initialized (model: ${this._openaiAgent.modelLabel}, base: ${process.env.OPENAI_BASE_URL || 'dashscope-intl'})`);
+      }
+      return this._openaiAgent;
+    }
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!geminiKey) return null;
+
+    if (!this._geminiAgent) {
+      const info = this.fileService.getWorkspaceInfo();
+      this._geminiAgent = new GeminiAgent({
+        apiKey: geminiKey,
+        fileService: this.fileService,
+        terminalService: this.terminalService,
+        workspaceRoot: this.workspaceRoot,
+        projectType: info.projectType,
+        model: process.env.GEMINI_MODEL || undefined,
+      });
+      console.log(`🤖 Gemini Agent initialized (model: ${this._geminiAgent.modelLabel})`);
+    }
+    return this._geminiAgent;
+  }
+
+  _getGeminiModelLabel() {
+    if (process.env.DASHSCOPE_API_KEY) {
+      return process.env.AI_MODEL || 'Qwen 3.5 Plus';
+    }
+    return process.env.GEMINI_MODEL || 'Gemini 2.0 Flash';
+  }
+
+  async _processWithGemini(agent, engine, instruction, options = {}) {
+    const onProgress = (payload) => {
+      options.onProgress?.({
+        ...payload,
+        agentName: engine.name,
+        model: engine.model,
+      });
+    };
+
+    const result = await agent.run(instruction, { onProgress });
+
+    return {
+      ...result,
+      engine: engine.id,
+      agentName: engine.name,
+      model: engine.model,
+    };
   }
 }
 

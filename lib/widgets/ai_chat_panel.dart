@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/ai_chat_engine.dart';
 import '../providers/ide_provider.dart';
 import 'message_bubble.dart';
 import 'typing_indicator.dart';
@@ -30,7 +29,6 @@ class _AiChatPanelState extends State<AiChatPanel> {
   void _send(String text) {
     if (text.trim().isEmpty) return;
     final ide = context.read<IdeProvider>();
-    if (!ide.selectedChatEngine.isAvailable) return;
     ide.sendChatMessage(text);
     _controller.clear();
     _scrollToBottom();
@@ -63,8 +61,6 @@ class _AiChatPanelState extends State<AiChatPanel> {
 
         return Column(
           children: [
-            _buildEngineSelector(ide),
-
             // Connection status
             _buildConnectionBar(ide),
 
@@ -148,7 +144,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           const SizedBox(width: 6),
           Text(
             connected
-                ? 'Đã kết nối • ${engine.name}'
+                ? 'Đã kết nối • AG-AI'
                 : 'Chưa kết nối server',
             style: TextStyle(
               color: connected
@@ -239,156 +235,9 @@ class _AiChatPanelState extends State<AiChatPanel> {
     );
   }
 
-  Widget _buildEngineSelector(IdeProvider ide) {
-    final selectedEngine = ide.selectedChatEngine;
-    final engines = ide.chatEngines;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0D0D1A),
-        border: Border(
-          bottom: BorderSide(
-            color: const Color(0xFF6C63FF).withValues(alpha: 0.12),
-          ),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'AI Engine',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (int i = 0; i < engines.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _buildEngineCard(
-                    ide,
-                    engine: engines[i],
-                    isSelected: engines[i].id == selectedEngine.id,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            selectedEngine.description,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.38),
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-          if (!selectedEngine.isAvailable &&
-              selectedEngine.unavailableReason != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              selectedEngine.unavailableReason!,
-              style: const TextStyle(
-                color: Color(0xFFFFCB6B),
-                fontSize: 11,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEngineCard(
-    IdeProvider ide, {
-    required AiChatEngine engine,
-    required bool isSelected,
-  }) {
-    final accent = _engineAccent(engine.id);
-
-    return GestureDetector(
-      onTap: () => ide.selectChatEngine(engine.id),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? accent.withValues(alpha: 0.12)
-              : const Color(0xFF1A1A2E),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected
-                ? accent.withValues(alpha: 0.6)
-                : Colors.white.withValues(alpha: 0.08),
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.16),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    engine.name,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.92),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Icon(
-                  engine.isAvailable
-                      ? (isSelected ? Icons.check_circle : Icons.bolt_rounded)
-                      : Icons.warning_amber_rounded,
-                  color: engine.isAvailable ? accent : const Color(0xFFFFCB6B),
-                  size: 16,
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              engine.modelLabel,
-              style: TextStyle(
-                color: accent.withValues(alpha: 0.95),
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              engine.isAvailable ? 'Ready' : 'Setup required',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.42),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _buildInput(IdeProvider ide) {
-    final selectedEngine = ide.selectedChatEngine;
-    final canSend = ide.isConnected && selectedEngine.isAvailable;
+    final canSend = ide.isConnected;
 
     return Container(
       padding: EdgeInsets.only(
@@ -422,9 +271,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
                 decoration: InputDecoration(
                   hintText: !ide.isConnected
                       ? 'Kết nối server trước...'
-                      : selectedEngine.isAvailable
-                      ? 'Nhập yêu cầu cho ${selectedEngine.name}...'
-                      : '${selectedEngine.name} chưa sẵn sàng',
+                      : 'Nhập yêu cầu cho AG-AI...',
                   hintStyle: TextStyle(
                     color: Colors.white.withValues(alpha: 0.3),
                     fontSize: 13,
@@ -493,7 +340,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           ),
           const SizedBox(height: 16),
           Text(
-            engine.name,
+            'AG-AI',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.7),
               fontSize: 18,
@@ -502,7 +349,7 @@ class _AiChatPanelState extends State<AiChatPanel> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${engine.modelLabel}\nVí dụ: "Tạo model User với name, email"',
+            '${engine.modelLabel}\nVí dụ: "Tạo model User" hoặc hỏi bất kỳ câu gì',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.35),
@@ -512,15 +359,5 @@ class _AiChatPanelState extends State<AiChatPanel> {
         ],
       ),
     );
-  }
-
-  Color _engineAccent(String engineId) {
-    switch (engineId) {
-      case 'antigravity':
-        return const Color(0xFF6C63FF);
-      case 'codex':
-      default:
-        return const Color(0xFF00E5FF);
-    }
   }
 }

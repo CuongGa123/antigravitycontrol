@@ -197,7 +197,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           const SizedBox(height: 20),
           Text(
-            'AntiGravity AI Controller',
+            'CuongVH - Agent AI',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.8),
               fontSize: 20,

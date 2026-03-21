@@ -14,18 +14,18 @@ void main() {
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 
-  runApp(const AntiGravityCodeApp());
+  runApp(const AgentAIControllerApp());
 }
 
-class AntiGravityCodeApp extends StatelessWidget {
-  const AntiGravityCodeApp({super.key});
+class AgentAIControllerApp extends StatelessWidget {
+  const AgentAIControllerApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => IdeProvider(),
       child: MaterialApp(
-        title: 'AntiGravity Code',
+        title: 'CuongVH - Agent AI Controller',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,

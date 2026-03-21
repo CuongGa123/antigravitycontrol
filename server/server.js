@@ -1,4 +1,4 @@
-// AntiGravity Code — Mobile IDE Server
+// CuongVH Agent AI Controller — Mobile IDE Server
 // WebSocket + REST API for remote IDE control
 
 const express = require('express');
@@ -22,7 +22,7 @@ app.use(express.json({ limit: '5mb' }));
 const WORKSPACE = path.resolve(__dirname, '..');
 const fileService = new FileService(WORKSPACE);
 const terminalService = new TerminalService();
-const aiService = new AIService(fileService);
+const aiService = new AIService(fileService, terminalService);
 
 // Track connected clients
 const clients = new Set();
@@ -183,7 +183,7 @@ function broadcast(msg) {
 app.get('/health', (req, res) => {
   res.json({
     status: 'healthy',
-    server: 'AntiGravity Code IDE Server',
+    server: 'CuongVH Agent AI Server',
     version: '3.0',
     workspace: fileService.getWorkspaceInfo(),
     chatEngines: aiService.getChatEngines(),
@@ -271,7 +271,7 @@ server.listen(PORT, '0.0.0.0', () => {
   const info = fileService.getWorkspaceInfo();
   console.log('');
   console.log('╔═════════════════════════════════════════╗');
-  console.log('║   🖥️  AntiGravity Code IDE Server v3.0  ║');
+  console.log('║   🖥️  CuongVH Agent AI Server v3.0    ║');
   console.log('╠═════════════════════════════════════════╣');
   console.log(`║   HTTP:      http://0.0.0.0:${PORT}          ║`);
   console.log(`║   WS:        ws://0.0.0.0:${PORT}            ║`);

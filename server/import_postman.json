@@ -1,0 +1,339 @@
+{
+  "info": {
+    "_postman_id": "antigravity-ide-server-api",
+    "name": "AntiGravity IDE Server API",
+    "description": "API collection for AntiGravity Mobile IDE Server - WebSocket + REST API for remote IDE control",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "wsUrl",
+      "value": "ws://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "🏥 Health & Status",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Kiểm tra trạng thái server, workspace info, chat engines"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Workspace Info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/workspace",
+              "host": ["{{baseUrl}}"],
+              "path": ["workspace"]
+            },
+            "description": "Lấy thông tin workspace: tên, loại project, số file, số thư mục"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "📁 File Management (REST)",
+      "item": [
+        {
+          "name": "List Files",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files?path=.",
+              "host": ["{{baseUrl}}"],
+              "path": ["files"],
+              "query": [
+                {
+                  "key": "path",
+                  "value": ".",
+                  "description": "Đường dẫn tương đối (mặc định: .)"
+                }
+              ]
+            },
+            "description": "Liệt kê files và thư mục trong workspace"
+          },
+          "response": []
+        },
+        {
+          "name": "Read File",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/file?path=lib/main.dart",
+              "host": ["{{baseUrl}}"],
+              "path": ["file"],
+              "query": [
+                {
+                  "key": "path",
+                  "value": "lib/main.dart",
+                  "description": "Đường dẫn file cần đọc"
+                }
+              ]
+            },
+            "description": "Đọc nội dung file (giới hạn 1MB)"
+          },
+          "response": []
+        },
+        {
+          "name": "Write/Create File",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"lib/example.dart\",\n  \"content\": \"void main() {\\n  print('Hello World!');\\n}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/file",
+              "host": ["{{baseUrl}}"],
+              "path": ["file"]
+            },
+            "description": "Tạo hoặc cập nhật file. Tự động tạo thư mục cha nếu chưa tồn tại."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete File",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/file?path=lib/example.dart",
+              "host": ["{{baseUrl}}"],
+              "path": ["file"],
+              "query": [
+                {
+                  "key": "path",
+                  "value": "lib/example.dart",
+                  "description": "Đường dẫn file cần xóa"
+                }
+              ]
+            },
+            "description": "Xóa file hoặc thư mục"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Files",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/search?q=main&path=.",
+              "host": ["{{baseUrl}}"],
+              "path": ["search"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "main",
+                  "description": "Từ khóa tìm kiếm"
+                },
+                {
+                  "key": "path",
+                  "value": ".",
+                  "description": "Thư mục tìm kiếm (mặc định: .)"
+                }
+              ]
+            },
+            "description": "Tìm kiếm files theo tên (tối đa 50 kết quả)"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "💻 Terminal",
+      "item": [
+        {
+          "name": "Execute Command",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"command\": \"flutter --version\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/terminal",
+              "host": ["{{baseUrl}}"],
+              "path": ["terminal"]
+            },
+            "description": "Thực thi lệnh terminal và nhận kết quả (timeout: 60s)"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🤖 AI Code Generation",
+      "item": [
+        {
+          "name": "Generate Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Tạo file Flutter counter app đơn giản\",\n  \"engine\": \"gemini\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/ai/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai", "generate"]
+            },
+            "description": "Yêu cầu AI tạo code. Hỗ trợ engines: gemini, openai, codex"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🔌 WebSocket Actions",
+      "item": [
+        {
+          "name": "Connect & Chat",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "Kết nối WebSocket và gửi tin nhắn chat\n\nMessage format:\n{\n  \"action\": \"chat\",\n  \"data\": {\n    \"message\": \"Tạo file hello.dart\",\n    \"engine\": \"gemini\"\n  }\n}\n\nResponse types:\n- connected: Kết nối thành công\n- typing: AI đang soạn phản hồi\n- ai_response: Kết quả từ AI\n- file_changed: File đã được tạo/sửa"
+          },
+          "response": []
+        },
+        {
+          "name": "List Files (WS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "WebSocket action: list_files\n\nMessage format:\n{\n  \"action\": \"list_files\",\n  \"data\": {\n    \"path\": \".\"\n  }\n}\n\nResponse: file_list"
+          },
+          "response": []
+        },
+        {
+          "name": "Read File (WS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "WebSocket action: read_file\n\nMessage format:\n{\n  \"action\": \"read_file\",\n  \"data\": {\n    \"path\": \"lib/main.dart\"\n  }\n}\n\nResponse: file_content"
+          },
+          "response": []
+        },
+        {
+          "name": "Write File (WS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "WebSocket action: write_file\n\nMessage format:\n{\n  \"action\": \"write_file\",\n  \"data\": {\n    \"path\": \"lib/example.dart\",\n    \"content\": \"void main() {}\"\n  }\n}\n\nResponse: file_saved + broadcast file_changed"
+          },
+          "response": []
+        },
+        {
+          "name": "Terminal Command (WS Streaming)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "WebSocket action: terminal (streaming)\n\nMessage format:\n{\n  \"action\": \"terminal\",\n  \"data\": {\n    \"command\": \"flutter pub get\"\n  }\n}\n\nResponse types:\n- terminal_started: Bắt đầu thực thi\n- terminal_output: Output từng chunk (stdout/stderr)\n- terminal_done: Hoàn thành"
+          },
+          "response": []
+        },
+        {
+          "name": "Search Files (WS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{wsUrl}}",
+              "host": ["{{wsUrl}}"]
+            },
+            "description": "WebSocket action: search\n\nMessage format:\n{\n  \"action\": \"search\",\n  \"data\": {\n    \"query\": \"main\",\n    \"path\": \".\"\n  }\n}\n\nResponse: search_result"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "📋 Example Requests",
+      "item": [
+        {
+          "name": "Full Workflow - Create & Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "// Step 1: Create file\nPOST {{baseUrl}}/file\n{\n  \"path\": \"test.dart\",\n  \"content\": \"void main() => print('Hello');\"\n}\n\n// Step 2: Read file\nGET {{baseUrl}}/file?path=test.dart\n\n// Step 3: Run with terminal\nPOST {{baseUrl}}/terminal\n{\n  \"command\": \"dart test.dart\"\n}\n\n// Step 4: Delete file\nDELETE {{baseUrl}}/file?path=test.dart"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/file",
+              "host": ["{{baseUrl}}"],
+              "path": ["file"]
+            },
+            "description": "Ví dụ workflow đầy đủ: Tạo file → Đọc → Chạy → Xóa"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

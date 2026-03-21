@@ -105,8 +105,8 @@ class StatusScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // AntiGravity Section
-              _sectionTitle('🌀 Hệ thống AntiGravity'),
+              // Agent AI Section
+              _sectionTitle('🌀 Hệ thống Agent AI'),
               const SizedBox(height: 10),
               GridView.count(
                 crossAxisCount: 2,
@@ -213,7 +213,7 @@ class StatusScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'AntiGravity System',
+                  'Agent AI System',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 18,

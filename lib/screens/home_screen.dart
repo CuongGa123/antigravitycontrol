@@ -78,7 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'AntiGravity',
+                'CuongVH',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 17,
@@ -87,7 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               Text(
-                'AI Control System',
+                'Agent AI Controller',
                 style: TextStyle(
                   color: Color(0xFF00E5FF),
                   fontSize: 10,

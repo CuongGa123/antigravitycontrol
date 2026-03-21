@@ -58,8 +58,8 @@ class _IdeScreenState extends State<IdeScreen> {
   PreferredSizeWidget _buildAppBar(IdeProvider ide) {
     final workspaceInfo = ide.workspaceInfo;
     final workspaceName = workspaceInfo == null
-        ? 'AntiGravity Code'
-        : (workspaceInfo['name'] as String? ?? 'AntiGravity Code');
+        ? 'Agent AI Controller'
+        : (workspaceInfo['name'] as String? ?? 'Agent AI Controller');
     final projectType = workspaceInfo == null
         ? 'connected'
         : (workspaceInfo['projectType'] as String? ?? 'connected');
