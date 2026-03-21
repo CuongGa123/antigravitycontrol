@@ -18,6 +18,17 @@ const wss = new WebSocketServer({ server });
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
+// Strip cPanel Passenger URL prefix (e.g., /agentai → /)
+const BASE_PATH = process.env.BASE_PATH || '';
+if (BASE_PATH) {
+  app.use((req, res, next) => {
+    if (req.url.startsWith(BASE_PATH)) {
+      req.url = req.url.slice(BASE_PATH.length) || '/';
+    }
+    next();
+  });
+}
+
 // Workspace root = parent project directory
 const WORKSPACE = path.resolve(__dirname, '..');
 const fileService = new FileService(WORKSPACE);
